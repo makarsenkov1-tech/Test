@@ -1,0 +1,196 @@
+local UIS = game:GetService("UserInputService")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Player = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+-- STATES
+local EspBoxEnabled, EspHealthEnabled = false, false
+local SpeedEnabled, JumpEnabled, FlyEnabled = false, false, false
+local SpeedValue, JumpValue, FlySpeedValue = 70, 120, 80
+local FlyBodyValue = nil
+
+-- UI SETUP
+local ScreenGui = Instance.new("ScreenGui", Player:WaitForChild("PlayerGui"))
+ScreenGui.Name = "GooseHackGui"
+ScreenGui.ResetOnSpawn = false
+
+local MainFrame = Instance.new("Frame", ScreenGui)
+MainFrame.Size = UDim2.new(0, 260, 0, 370)
+MainFrame.Position = UDim2.new(0.5, -130, 0.5, -185)
+MainFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+MainFrame.ClipsDescendants = true
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 8)
+
+-- Top Bar
+local TopBar = Instance.new("Frame", MainFrame)
+TopBar.Size = UDim2.new(1, 0, 0, 35)
+TopBar.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+
+local Title = Instance.new("TextLabel", TopBar)
+Title.Size = UDim2.new(1, -45, 1, 0)
+Title.Position = UDim2.new(0, 12, 0, 0)
+Title.Text = "GooseHack+"
+Title.TextColor3 = Color3.new(1, 1, 1)
+Title.Font = Enum.Font.SourceSansBold
+Title.TextSize = 16
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.BackgroundTransparency = 1
+
+local ToggleBtn = Instance.new("TextButton", TopBar)
+ToggleBtn.Size = UDim2.new(0, 25, 0, 25)
+ToggleBtn.Position = UDim2.new(1, -30, 0, 5)
+ToggleBtn.Text = "-"
+ToggleBtn.TextSize = 18
+ToggleBtn.Font = Enum.Font.SourceSansBold
+ToggleBtn.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+ToggleBtn.TextColor3 = Color3.new(1, 1, 1)
+Instance.new("UICorner", ToggleBtn).CornerRadius = UDim.new(0, 4)
+
+local ContentFrame = Instance.new("Frame", MainFrame)
+ContentFrame.Size = UDim2.new(1, 0, 1, -35)
+ContentFrame.Position = UDim2.new(0, 0, 0, 35)
+ContentFrame.BackgroundTransparency = 1
+
+-- Dragging
+local dragging, dragStart, startPos
+TopBar.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true; dragStart = input.Position; startPos = MainFrame.Position
+    end
+end)
+UIS.InputChanged:Connect(function(input)
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - dragStart
+        MainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
+UIS.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then dragging = false end
+end)
+
+-- Minimize
+local minimized = false
+ToggleBtn.MouseButton1Click:Connect(function()
+    minimized = not minimized
+    ContentFrame.Visible = not minimized
+    MainFrame:TweenSize(minimized and UDim2.new(0, 260, 0, 35) or UDim2.new(0, 260, 0, 370), "Out", "Quad", 0.15, true)
+    ToggleBtn.Text = minimized and "+" or "-"
+end)
+
+-- Components Factory
+local function CreateToggle(name, yPos, callback)
+    local Btn = Instance.new("TextButton", ContentFrame)
+    Btn.Size = UDim2.new(0, 20, 0, 20); Btn.Position = UDim2.new(0, 15, 0, yPos); Btn.BackgroundColor3 = Color3.fromRGB(50, 50, 50); Btn.Text = ""
+    Instance.new("UICorner", Btn).CornerRadius = UDim.new(0, 4)
+    local Lbl = Instance.new("TextLabel", ContentFrame)
+    Lbl.Size = UDim2.new(1, -50, 0, 20); Lbl.Position = UDim2.new(0, 45, 0, yPos); Lbl.Text = name; Lbl.TextColor3 = Color3.new(1, 1, 1)
+    Lbl.Font = Enum.Font.SourceSans; Lbl.TextSize = 14; Lbl.TextXAlignment = Enum.TextXAlignment.Left; Lbl.TextWrapped = true; Lbl.BackgroundTransparency = 1
+    local e = false
+    Btn.MouseButton1Click:Connect(function() e = not e; Btn.BackgroundColor3 = e and Color3.fromRGB(0, 205, 100) or Color3.fromRGB(50, 50, 50); callback(e) end)
+end
+
+local function CreateSlider(name, yPos, min, max, default, callback)
+    local Lbl = Instance.new("TextLabel", ContentFrame)
+    Lbl.Size = UDim2.new(1, -30, 0, 20); Lbl.Position = UDim2.new(0, 15, 0, yPos); Lbl.Text = name .. ": " .. default; Lbl.TextColor3 = Color3.fromRGB(200, 200, 200)
+    Lbl.Font = Enum.Font.SourceSans; Lbl.TextSize = 13; Lbl.TextXAlignment = Enum.TextXAlignment.Left; Lbl.TextWrapped = true; Lbl.BackgroundTransparency = 1
+    local SliderFrame = Instance.new("TextButton", ContentFrame)
+    SliderFrame.Size = UDim2.new(1, -30, 0, 8); SliderFrame.Position = UDim2.new(0, 15, 0, yPos + 22); SliderFrame.BackgroundColor3 = Color3.fromRGB(40, 40, 40); SliderFrame.Text = ""
+    Instance.new("UICorner", SliderFrame)
+    local Fill = Instance.new("Frame", SliderFrame); Fill.Size = UDim2.new((default - min) / (max - min), 0, 1, 0); Fill.BackgroundColor3 = Color3.fromRGB(0, 205, 100); Instance.new("UICorner", Fill)
+    local function UpdateSlider(input)
+        local pct = math.clamp((input.Position.X - SliderFrame.AbsolutePosition.X) / SliderFrame.AbsoluteSize.X, 0, 1)
+        Fill.Size = UDim2.new(pct, 0, 1, 0); local val = math.floor(min + (pct * (max - min))); Lbl.Text = name .. ": " .. val; callback(val)
+    end
+    local isSliding = false
+    SliderFrame.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then isSliding = true; UpdateSlider(input) end
+    end)
+    UIS.InputChanged:Connect(function(input)
+        if isSliding and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then UpdateSlider(input) end
+    end)
+    UIS.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then isSliding = false end
+    end)
+end
+
+-- Init Buttons
+CreateToggle("ESP Box", 10, function(v) EspBoxEnabled = v end)
+CreateToggle("ESP Health", 35, function(v) EspHealthEnabled = v end)
+CreateToggle("SpeedHack", 65, function(v) SpeedEnabled = v end)
+CreateSlider("Speed Power", 90, 16, 250, 70, function(v) SpeedValue = v end)
+CreateToggle("JumpHack", 140, function(v) JumpEnabled = v end)
+CreateSlider("Jump Power", 165, 30, 250, 120, function(v) JumpValue = v end)
+CreateToggle("Fly Mode", 215, function(v) FlyEnabled = v end)
+CreateSlider("Fly Speed", 240, 20, 300, 80, function(v) FlySpeedValue = v end)
+
+-- MAIN LOGIC LOOP
+RunService.Heartbeat:Connect(function()
+    local char = Player.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    
+    if hum and root then
+        -- SpeedHack
+        if SpeedEnabled then 
+            hum.WalkSpeed = SpeedValue 
+        else 
+            if hum.WalkSpeed ~= 16 then hum.WalkSpeed = 16 end 
+        end
+        
+        -- Сверхстабильный JumpHack (Считывает стандартную кнопку прыжка)
+        if JumpEnabled then
+            if hum.Jump then
+                hum.Jump = false -- Гасим стандартный прыжок игры, чтобы не было конфликта физики
+                root.Velocity = Vector3.new(root.Velocity.X, JumpValue, root.Velocity.Z) -- Импульс только для нашего персонажа
+            end
+        end
+        
+        -- Fly Mode
+        if FlyEnabled then
+            if not FlyBodyValue or FlyBodyValue.Parent ~= root then
+                if FlyBodyValue then FlyBodyValue:Destroy() end
+                FlyBodyValue = Instance.new("BodyVelocity")
+                FlyBodyValue.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+                FlyBodyValue.Parent = root
+            end
+            local moveDir = hum.MoveDirection
+            local vel = Vector3.new(0, 0, 0)
+            if moveDir.Magnitude > 0 then vel = Camera.CFrame.LookVector * moveDir.Magnitude end
+            
+            -- Полет вверх по зажатию прыжка
+            if hum.Jump then vel = vel + Vector3.new(0, 1, 0) end
+            
+            FlyBodyValue.Velocity = vel.Unit * FlySpeedValue
+            if vel.Magnitude == 0 then FlyBodyValue.Velocity = Vector3.new(0, 0, 0) end
+        else
+            if FlyBodyValue then FlyBodyValue:Destroy(); FlyBodyValue = nil end
+        end
+    end
+end)
+
+-- ESP SYSTEM
+local Cache = {}
+RunService.RenderStepped:Connect(function()
+    for _, p in pairs(Players:GetPlayers()) do
+        if p == Player then continue end
+        if not Cache[p] then 
+            Cache[p] = {Box = Drawing.new("Square"), Health = Drawing.new("Line")}
+            Cache[p].Box.Thickness = 1; Cache[p].Box.Filled = false; Cache[p].Health.Thickness = 1.5
+        end
+        local d = Cache[p]; local char = p.Character; local root = char and char:FindFirstChild("HumanoidRootPart")
+        if root and char:FindFirstChildOfClass("Humanoid") and char.Humanoid.Health > 0 then
+            local pos, onScreen = Camera:WorldToViewportPoint(root.Position)
+            local sizeX = 800 / pos.Z; local sizeY = 1200 / pos.Z
+            if EspBoxEnabled and onScreen then
+                d.Box.Position = Vector2.new(pos.X - sizeX/2, pos.Y - sizeY/2); d.Box.Size = Vector2.new(sizeX, sizeY); d.Box.Visible = true
+            else d.Box.Visible = false end
+            if EspHealthEnabled and onScreen then
+                local hpPct = char.Humanoid.Health / char.Humanoid.MaxHealth
+                d.Health.From = Vector2.new(pos.X - sizeX/2 - 6, pos.Y + sizeY/2)
+                d.Health.To = Vector2.new(pos.X - sizeX/2 - 6, pos.Y + sizeY/2 - (sizeY * hpPct))
+                d.Health.Color = Color3.fromRGB(255 * (1 - hpPct), 255 * hpPct, 0); d.Health.Visible = true
+            else d.Health.Visible = false end
+        else d.Box.Visible = false; d.Health.Visible = false end
+    end
+end)
